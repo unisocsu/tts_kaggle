@@ -100,6 +100,7 @@ def main():
         "librosa==0.11.0",
         "s3tokenizer",
         "transformers==5.2.0",
+        "tokenizers==0.23.0",
         "diffusers==0.29.0",
         "git+https://github.com/resemble-ai/Perth.git@master",
         "conformer==0.3.2",
