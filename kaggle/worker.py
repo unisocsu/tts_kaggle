@@ -193,12 +193,24 @@ def main():
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
     version = JOB.get("model", "v3")
-    try:
-        model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model=version)
-    except Exception as error:
-        WARNINGS.append(f"model {version} failed to load ({error}); fell back to v2")
+    # chatterbox-tts 0.1.7 on PyPI may expose an older from_pretrained()
+    # signature without t3_model. In that build the built-in model is v2.
+    import inspect
+    pretrained_params = inspect.signature(ChatterboxMultilingualTTS.from_pretrained).parameters
+    if "t3_model" in pretrained_params:
+        try:
+            model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model=version)
+        except Exception as error:
+            WARNINGS.append(f"model {version} failed to load ({error}); fell back to v2")
+            version = "v2"
+            model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model=version)
+    else:
+        if version != "v2":
+            WARNINGS.append(
+                f"installed Chatterbox build does not support selecting {version}; using its default v2 model"
+            )
         version = "v2"
-        model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model=version)
+        model = ChatterboxMultilingualTTS.from_pretrained(device="cuda")
 
     plan = parse_plan(JOB["text"], JOB.get("preset", "story"), JOB.get("overrides") or {})
     if JOB.get("voice_b64"):
