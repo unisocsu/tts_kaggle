@@ -1,0 +1,13 @@
+{
+  "job_id": "mxbt2gx1eal",
+  "created": "2026-12-06T12:16:55+00:00",
+  "language": "he",
+  "preset": "story",
+  "voice": "",
+  "chars": 9095,
+  "preview": "# פרק ראשון — שבע השניות שנמחקו\n\nבשעה 08:16:03 נעלם הרחוב כולו מן המצלמות.\n\nלא הייתה הפסקת חשמל. הרמזורים המשיכו לעבוד, האוטובוס המשיך להתקד",
+  "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47648313375",
+  "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxbt2gx1eal",
+  "status": "failed",
+  "error": "The run failed. See the Actions log for details."
+}
