@@ -10,7 +10,7 @@ JOB_B64 = "__JOB_B64__"
 WORKER_B64 = "__WORKER_B64__"
 
 OUT = "/kaggle/working"
-VENV = "/tmp/tts-venv"
+PYTHON_PACKAGES = "/tmp/tts-python-packages"
 JOB_PATH = "/tmp/job.json"
 WORKER_PATH = "/tmp/worker.py"
 
@@ -66,15 +66,11 @@ def main():
     with open(WORKER_PATH, "wb") as handle:
         handle.write(base64.b64decode(WORKER_B64))
 
-    # Share Kaggle's preinstalled packages (especially its CUDA-enabled torch),
-    # but keep all newly installed packages isolated from the system Python.
-    code, tail = run([sys.executable, "-m", "venv", "--system-site-packages", VENV])
-    venv_py = os.path.join(VENV, "bin", "python")
-    if code != 0 or not os.path.exists(venv_py):
-        write_error("Could not create an isolated virtual environment. Refusing to install into Kaggle's system Python.\n" + tail)
-        return 1
-
-    py = venv_py
+    # Kaggle's system Python cannot reliably create venvs because ensurepip may be
+    # unavailable. Install only the required application packages into an isolated
+    # directory, without dependency resolution, so pip cannot replace Kaggle's
+    # preinstalled torch/torchaudio/CUDA stack.
+    py = sys.executable
     try:
         torch_before = get_torch_info(py)
     except Exception as error:
@@ -86,19 +82,21 @@ def main():
         write_error("Kaggle's existing PyTorch cannot access CUDA. The environment will not be modified.")
         return 1
 
-    # Chatterbox 0.1.7 pins torch==2.6.0 and torchaudio==2.6.0.
-    # Install its code without those pins, then install its non-Torch runtime
-    # dependencies. --system-site-packages lets pip reuse Kaggle's existing
-    # packages; the venv keeps any overlays away from system Python.
-    code, tail = run([
-        py, "-m", "pip", "install", "--progress-bar", "off", "--no-deps",
-        "chatterbox-tts==0.1.7",
-    ])
+    # Fail clearly if pip itself is unavailable in the Kaggle Python.
+    code, tail = run([py, "-m", "pip", "--version"])
     if code != 0:
-        write_error("Chatterbox package install failed:\n" + tail)
+        write_error("Kaggle's system Python has no working pip:\\n" + tail)
         return 1
 
+    # Start from a clean target directory. --no-deps is intentional: dependency
+    # resolution in a --target install does not reliably account for packages
+    # already supplied by Kaggle and could otherwise download a second PyTorch.
+    import shutil
+    shutil.rmtree(PYTHON_PACKAGES, ignore_errors=True)
+    os.makedirs(PYTHON_PACKAGES, exist_ok=True)
+
     dependencies = [
+        "chatterbox-tts==0.1.7",
         "librosa==0.11.0",
         "s3tokenizer",
         "transformers==5.2.0",
@@ -114,17 +112,21 @@ def main():
         "soundfile",
         "six",
     ]
-    if sys.version_info < (3, 13):
-        dependencies.append("numpy>=1.24.0,<2.0.0")
-    else:
-        dependencies.append("numpy>=2.0.0")
 
     code, tail = run([
-        py, "-m", "pip", "install", "--progress-bar", "off", *dependencies,
+        py, "-m", "pip", "install", "--progress-bar", "off",
+        "--no-deps", "--target", PYTHON_PACKAGES, *dependencies,
     ])
     if code != 0:
-        write_error("Chatterbox runtime dependency install failed:\n" + tail)
+        write_error("Chatterbox isolated package install failed:\\n" + tail)
         return 1
+
+    # Put the isolated packages first on the worker's import path. Kaggle's
+    # existing site-packages remain available after this directory.
+    existing_pythonpath = os.environ.get("PYTHONPATH", "")
+    os.environ["PYTHONPATH"] = PYTHON_PACKAGES + (os.pathsep + existing_pythonpath if existing_pythonpath else "")
+    log("KAGGLE_PYTHON_PACKAGES:", PYTHON_PACKAGES)
+    log("KAGGLE_PYTHON:", py)
 
     try:
         torch_after = get_torch_info(py)
