@@ -12,7 +12,7 @@
 
 ## הגדרה חד-פעמית
 
-1. **סודות הריפו** (כבר קיימים): `KAGGLE_USER_NAME` ו-`KAGGLE_KEY`. אלה פרטי ה-API הרגילים של Kaggle (קובץ `kaggle.json`).
+1. **סודות הריפו** (כבר קיימים): `KAGGLE_USER_NAME` ו-`KAGGLE_KEY`. ה-Workflow תומך גם במפתח הישן מתוך `kaggle.json` וגם בטוקן החדש של Kaggle (`KGAT_...`) שמוזן באותו סוד `KAGGLE_KEY`; אין צורך להוסיף סוד חדש. אם משתמשים בטוקן החדש, `KAGGLE_USER_NAME` נשאר שם המשתמש של החשבון.
 2. **GitHub Pages**: Settings, Pages, Source = **GitHub Actions**. אחרי הדחיפה הראשונה ל-`main` האתר יתפרס מ-`.github/workflows/pages.yml`, בכתובת `https://unisocsu.github.io/tts_kaggle/`.
 3. **טוקן לאתר**: Settings, Developer settings, Fine-grained personal access tokens. בוחרים רק את הריפו הזה, עם הרשאות **Actions: Read and write** ו-**Contents: Read-only**. את הטוקן מדביקים באתר תחת "חיבור ל-GitHub". הוא נשמר רק בדפדפן שלכם.
 4. **חשבון Kaggle**: צריך אימות טלפון, כדי ש-GPU ואינטרנט יהיו זמינים לקרנלים. המכסה החינמית של GPU מוגבלת בשעות לשבוע.
