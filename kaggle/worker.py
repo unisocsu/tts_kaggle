@@ -135,25 +135,65 @@ def split_chunks(paragraph):
 
 
 def init_diacritics():
-    """Chatterbox adds Hebrew niqqud through dicta-onnx. Make sure it really works, and say so if not."""
-    try:
-        from dicta_onnx import Dicta
-        import chatterbox.models.tokenizers.tokenizer as tokenizer_module
+    """Download and initialize Dicta's required ONNX model for Hebrew niqqud."""
+    import urllib.request
 
-        dicta = Dicta()
-        sample = dicta.add_diacritics("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd")
-        log("dicta sample:", sample)
-        tokenizer_module._dicta = dicta
-        if sample == "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd":
-            WARNINGS.append("dicta returned text without niqqud; pronunciation may be weaker")
-            return False
-        return True
-    except Exception as error:
-        WARNINGS.append(f"dicta unavailable, Hebrew will be read without niqqud: {error}")
-        log("dicta unavailable:", error)
-        return False
+    from dicta_onnx import Dicta
+    import chatterbox.models.tokenizers.tokenizer as tokenizer_module
 
+    model_path = "/tmp/dicta-1.0.int8.onnx"
+    model_url = (
+        "https://github.com/thewh1teagle/dicta-onnx/releases/download/"
+        "model-files-v1.0/dicta-1.0.int8.onnx"
+    )
+    expected_size = 307492637
 
+    if not os.path.isfile(model_path) or os.path.getsize(model_path) != expected_size:
+        partial_path = model_path + ".part"
+        try:
+            os.makedirs(os.path.dirname(model_path), exist_ok=True)
+            log("Downloading Hebrew niqqud model (quantized, about 293 MiB)...")
+            request = urllib.request.Request(
+                model_url,
+                headers={"User-Agent": "tts-kaggle/1.0"},
+            )
+            downloaded = 0
+            with urllib.request.urlopen(request, timeout=90) as response:
+                with open(partial_path, "wb") as output:
+                    while True:
+                        block = response.read(1024 * 1024)
+                        if not block:
+                            break
+                        output.write(block)
+                        downloaded += len(block)
+                        if downloaded % (20 * 1024 * 1024) < 1024 * 1024:
+                            log(f"  Dicta model: {downloaded / 1024 / 1024:.0f} MiB")
+            if downloaded != expected_size:
+                raise RuntimeError(
+                    f"Dicta model size mismatch: expected {expected_size} bytes, "
+                    f"received {downloaded}"
+                )
+            os.replace(partial_path, model_path)
+        except Exception:
+            try:
+                if os.path.exists(partial_path):
+                    os.remove(partial_path)
+            except OSError:
+                pass
+            raise
+
+    dicta = Dicta(model_path)
+    sample = dicta.add_diacritics("שלום עולם")
+    log("dicta sample:", sample)
+    if sample == "שלום עולם" or not any("\u05b0" <= char <= "\u05c7" for char in sample):
+        raise RuntimeError(
+            "Dicta loaded, but its test did not produce Hebrew niqqud. "
+            "Refusing to generate Hebrew with missing pronunciation marks."
+        )
+
+    tokenizer_module._dicta = dicta
+    log("DICTA_READY: Hebrew diacritization is enabled")
+    return True
 def synth(model, text, params, language):
     """Generate one chunk; retry with a slightly higher temperature if the length looks wrong."""
     best = None
