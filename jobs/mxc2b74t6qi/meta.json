@@ -1,0 +1,13 @@
+{
+  "job_id": "mxc2b74t6qi",
+  "created": "2026-12-06T16:52:06+00:00",
+  "language": "he",
+  "preset": "story",
+  "voice": "",
+  "chars": 8593,
+  "preview": "# פרק שני — האיש עם התיק הכחול\n\nאדר לא פתח את הדלת.\n\n״אבא, אל תכניס אותו לחדר.״\n\n״הוא עומד בסלון,״ ענה אביו מעבר לדלת. ״הוא אומר שזה קשור למ",
+  "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47673922885",
+  "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxc2b74t6qi",
+  "status": "failed",
+  "error": ":\n  File \"/tmp/worker.py\", line 429, in <module>\n    main()\n    ~~~~^^\n  File \"/tmp/worker.py\", line 393, in main\n    audio = future.result()\n  File \"/usr/lib/python3.13/concurrent/futures/_base.py\", line 453, in result\n    return self.__get_result()\n           ~~~~~~~~~~~~~~~~~^^\n  File \"/usr/lib/python3.13/concurrent/futures/_base.py\", line 402, in __get_result\n    raise self._exception\n  File \"/usr/lib/python3.13/concurrent/futures/thread.py\", line 59, in run\n    result = self.fn(*self.args, **self.kwargs)\n  File \"/tmp/worker.py\", line 222, in synth\n    wav = model.generate(\n        text,\n    ...<3 lines>...\n        temperature=temperature,\n    )\n  File \"/tmp/tts-python-packages/chatterbox/mtl_tts.py\", line 294, in generate\n    speech_tokens = self.t3.inference(\n        t3_cond=self.conds.t3,\n    ...<6 lines>...\n        top_p=top_p,\n    )\n  File \"/usr/local/lib/python3.13/dist-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/tmp/tts-python-packages/chatterbox/models/t3/t3.py\", line 366, in inference\n    logits = self.patched_model.alignment_stream_analyzer.step(logits, next_token=last_token)  # (1, V)\n  File \"/tmp/tts-python-packages/chatterbox/models/t3/inference/alignment_stream_analyzer.py\", line 97, in step\n    aligned_attn = torch.stack(self.last_aligned_attns).mean(dim=0) # (N, N)\n                   ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\nTypeError: expected Tensor as element 0 in argument 0, but got NoneType\n"
+}
