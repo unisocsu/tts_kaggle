@@ -66,15 +66,28 @@ jobs:
 
       - name: Install tools
         run: |
-          python -m pip install --quiet "kaggle>=1.6,<1.8"
+          python -m pip install --upgrade --quiet "kaggle>=1.8.4"
           command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
 
-      - name: Check Kaggle credentials
+      - name: Configure Kaggle authentication
         run: |
           if [ -z "$KAGGLE_USERNAME" ] || [ -z "$KAGGLE_KEY" ]; then
             echo "::error::Missing repository secrets KAGGLE_USER_NAME / KAGGLE_KEY"
             exit 1
           fi
+
+          # Kaggle's newer API tokens start with KGAT_. Keep using the
+          # existing KAGGLE_KEY secret, but expose it through the new
+          # KAGGLE_API_TOKEN variable when that format is detected.
+          if [[ "$KAGGLE_KEY" == KGAT_* ]]; then
+            echo "Detected a Kaggle API access token in KAGGLE_KEY."
+            echo "KAGGLE_API_TOKEN=$KAGGLE_KEY" >> "$GITHUB_ENV"
+          else
+            echo "Using legacy Kaggle username/key authentication."
+          fi
+
+      - name: Verify Kaggle authentication
+        run: kaggle kernels list --mine --page-size 1
 
       # Inputs are read from the event payload file, never interpolated into shell.
       - name: Prepare Kaggle kernel
