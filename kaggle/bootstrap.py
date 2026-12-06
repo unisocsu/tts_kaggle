@@ -109,6 +109,7 @@ def main():
         "pyloudnorm",
         "omegaconf",
         "dicta-onnx",
+        "onnxruntime",
         "soundfile",
         "six",
     ]
