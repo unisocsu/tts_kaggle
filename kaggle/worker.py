@@ -263,7 +263,7 @@ def install_alignment_none_guard():
     log("ALIGNMENT_NONE_GUARD_READY")
 
 
-def synth(model, text, params, language, depth=0):
+def synth(model, text, params, language, depth=0, model_lock=None):
     """Generate a chunk; split and regenerate if Chatterbox ends it unusually early."""
     import numpy as np
 
@@ -274,18 +274,25 @@ def synth(model, text, params, language, depth=0):
     for attempt in range(3):
         temperature = min(1.15, params["temperature"] + 0.05 * attempt)
         # Chatterbox 0.1.7 leaks attention forward-hooks between generate() calls.
-        # Clear before and after each call; each model is assigned to only one worker at a time.
-        clear_alignment_hooks(model)
-        try:
-            wav = model.generate(
-                text,
-                language_id=language,
-                exaggeration=params["exaggeration"],
-                cfg_weight=params["cfg_weight"],
-                temperature=temperature,
-            )
-        finally:
+        # Also serialize calls per model: the shared thread pool is not GPU-pinned.
+        def run_generate():
             clear_alignment_hooks(model)
+            try:
+                return model.generate(
+                    text,
+                    language_id=language,
+                    exaggeration=params["exaggeration"],
+                    cfg_weight=params["cfg_weight"],
+                    temperature=temperature,
+                )
+            finally:
+                clear_alignment_hooks(model)
+
+        if model_lock is None:
+            wav = run_generate()
+        else:
+            with model_lock:
+                wav = run_generate()
         audio = wav.squeeze().detach().cpu().numpy().astype("float32")
         if audio.ndim != 1:
             audio = audio.reshape(-1)
@@ -307,8 +314,8 @@ def synth(model, text, params, language, depth=0):
     parts = split_failed_chunk(text) if depth < 3 and len(text) >= 24 else None
     if parts:
         log(f"  splitting failed chunk ({len(text)} chars) into {len(parts[0])}+{len(parts[1])} chars")
-        left = synth(model, parts[0], params, language, depth + 1)
-        right = synth(model, parts[1], params, language, depth + 1)
+        left = synth(model, parts[0], params, language, depth + 1, model_lock)
+        right = synth(model, parts[1], params, language, depth + 1, model_lock)
         gap = np.zeros(int(model.sr * 0.12), dtype="float32")
         return np.concatenate((left, gap, right))
 
@@ -357,6 +364,7 @@ def main():
     import numpy as np
     import soundfile as sf
     import torch
+    import threading
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     install_alignment_none_guard()
@@ -406,6 +414,11 @@ def main():
         models.append(model)
         log(f"MODEL_READY: {device}; model={loaded_version}")
 
+    # One lock per GPU model prevents two pool threads from entering the same model.
+    # Different GPUs still synthesize concurrently.
+    model_locks = [threading.Lock() for _ in models]
+    log("GPU_MODEL_LOCKS_READY: one independent generation lane per GPU")
+
     plan = parse_plan(JOB["text"], JOB.get("preset", "story"), JOB.get("overrides") or {})
     if JOB.get("voice_b64"):
         voice_path = "/tmp/voice.flac"
@@ -442,7 +455,7 @@ def main():
                 gpu_index = len(futures) % 2
                 model = models[gpu_index]
                 started = time.time()
-                future = pool.submit(synth, model, chunk, params, language)
+                future = pool.submit(synth, model, chunk, params, language, model_lock=model_locks[gpu_index])
                 futures.append((future, gpu_index, chunk, started))
                 ordered_parts.append(future)
                 if index < len(chunks) - 1:
