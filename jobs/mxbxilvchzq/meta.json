@@ -1,0 +1,13 @@
+{
+  "job_id": "mxbxilvchzq",
+  "created": "2026-12-06T14:22:40+00:00",
+  "language": "he",
+  "preset": "story",
+  "voice": "",
+  "chars": 9095,
+  "preview": "# פרק ראשון — שבע השניות שנמחקו\n\nבשעה 08:16:03 נעלם הרחוב כולו מן המצלמות.\n\nלא הייתה הפסקת חשמל. הרמזורים המשיכו לעבוד, האוטובוס המשיך להתקד",
+  "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47660296199",
+  "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxbxilvchzq",
+  "status": "failed",
+  "error": "Traceback (most recent call last):\n  File \"/tmp/worker.py\", line 361, in <module>\n    main()\n    ~~~~^^\n  File \"/tmp/worker.py\", line 280, in main\n    diacritics = init_diacritics() if language == \"he\" else None\n                 ~~~~~~~~~~~~~~~^^\n  File \"/tmp/worker.py\", line 141, in init_diacritics\n    from dicta_onnx import Dicta\n  File \"/tmp/tts-python-packages/dicta_onnx/__init__.py\", line 1, in <module>\n    from dicta_onnx.model import OnnxDiacritizationModel\n  File \"/tmp/tts-python-packages/dicta_onnx/model.py\", line 2, in <module>\n    import onnxruntime as ort\nModuleNotFoundError: No module named 'onnxruntime'\n"
+}
