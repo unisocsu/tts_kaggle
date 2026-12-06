@@ -1,0 +1,13 @@
+{
+  "job_id": "mxc143pnqfp",
+  "created": "2026-12-06T16:02:50+00:00",
+  "language": "he",
+  "preset": "story",
+  "voice": "",
+  "chars": 9095,
+  "preview": "# פרק ראשון — שבע השניות שנמחקו\n\nבשעה 08:16:03 נעלם הרחוב כולו מן המצלמות.\n\nלא הייתה הפסקת חשמל. הרמזורים המשיכו לעבוד, האוטובוס המשיך להתקד",
+  "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47670474168",
+  "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxc143pnqfp",
+  "status": "failed",
+  "error": "Kaggle run ended with status 'kernelworkerstatus.cancel_acknowledged' and no usable result"
+}
