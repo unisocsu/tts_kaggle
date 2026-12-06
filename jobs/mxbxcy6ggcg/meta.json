@@ -1,0 +1,13 @@
+{
+  "job_id": "mxbxcy6ggcg",
+  "created": "2026-12-06T14:17:17+00:00",
+  "language": "he",
+  "preset": "story",
+  "voice": "",
+  "chars": 9095,
+  "preview": "# פרק ראשון — שבע השניות שנמחקו\n\nבשעה 08:16:03 נעלם הרחוב כולו מן המצלמות.\n\nלא הייתה הפסקת חשמל. הרמזורים המשיכו לעבוד, האוטובוס המשיך להתקד",
+  "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47659861542",
+  "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxbxcy6ggcg",
+  "status": "failed",
+  "error": "Could not create an isolated virtual environment. Refusing to install into Kaggle's system Python.\nError: Command '['/tmp/tts-venv/bin/python3', '-m', 'ensurepip', '--upgrade', '--default-pip']' returned non-zero exit status 1.\n"
+}
