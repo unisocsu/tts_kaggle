@@ -1,0 +1,24 @@
+{
+  "job_id": "mxc37rvl49s",
+  "created": "2026-12-06T17:19:38+00:00",
+  "language": "he",
+  "preset": "story",
+  "voice": "",
+  "chars": 8593,
+  "preview": "# פרק שני — האיש עם התיק הכחול\n\nאדר לא פתח את הדלת.\n\n״אבא, אל תכניס אותו לחדר.״\n\n״הוא עומד בסלון,״ ענה אביו מעבר לדלת. ״הוא אומר שזה קשור למ",
+  "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47676440983",
+  "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxc37rvl49s",
+  "status": "done",
+  "duration": 1161.35,
+  "elapsed": 1065,
+  "gpu": [
+    "Tesla T4",
+    "Tesla T4"
+  ],
+  "model": "v2",
+  "diacritics": true,
+  "warnings": [
+    "cuda:0: installed Chatterbox build does not support selecting v3; using its default v2 model"
+  ],
+  "size": 13937228
+}
