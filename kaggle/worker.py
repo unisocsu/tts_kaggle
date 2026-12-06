@@ -209,6 +209,60 @@ def split_failed_chunk(text):
     return left, right
 
 
+def clear_alignment_hooks(model):
+    """Remove stale Chatterbox alignment hooks from previous generate() calls."""
+    transformer = getattr(getattr(model, "t3", None), "tfmr", None)
+    layers = getattr(transformer, "layers", None)
+    if layers is None:
+        return 0
+
+    removed = 0
+    for layer in layers:
+        attention = getattr(layer, "self_attn", None)
+        hooks = getattr(attention, "_forward_hooks", None)
+        if hooks:
+            removed += len(hooks)
+            hooks.clear()
+    if removed:
+        log(f"ALIGNMENT_HOOKS_CLEARED: removed {removed} stale hook(s)")
+    return removed
+
+
+def install_alignment_none_guard():
+    """Avoid a crash when one attention hook did not return an attention tensor."""
+    from chatterbox.models.t3.inference.alignment_stream_analyzer import AlignmentStreamAnalyzer
+
+    if getattr(AlignmentStreamAnalyzer, "_tts_none_guard_installed", False):
+        return
+
+    original_step = AlignmentStreamAnalyzer.step
+
+    def safe_step(self, logits, next_token=None):
+        import torch
+
+        original_attentions = self.last_aligned_attns
+        valid_attentions = [
+            attention for attention in original_attentions
+            if isinstance(attention, torch.Tensor)
+        ]
+        if not valid_attentions:
+            log("ALIGNMENT_WARNING: no attention tensors available; skipping this alignment check")
+            return logits
+        if len(valid_attentions) == len(original_attentions):
+            return original_step(self, logits, next_token=next_token)
+
+        # Average only the attention maps that were actually returned.
+        self.last_aligned_attns = valid_attentions
+        try:
+            return original_step(self, logits, next_token=next_token)
+        finally:
+            self.last_aligned_attns = original_attentions
+
+    AlignmentStreamAnalyzer.step = safe_step
+    AlignmentStreamAnalyzer._tts_none_guard_installed = True
+    log("ALIGNMENT_NONE_GUARD_READY")
+
+
 def synth(model, text, params, language, depth=0):
     """Generate a chunk; split and regenerate if Chatterbox ends it unusually early."""
     import numpy as np
@@ -219,13 +273,19 @@ def synth(model, text, params, language, depth=0):
 
     for attempt in range(3):
         temperature = min(1.15, params["temperature"] + 0.05 * attempt)
-        wav = model.generate(
-            text,
-            language_id=language,
-            exaggeration=params["exaggeration"],
-            cfg_weight=params["cfg_weight"],
-            temperature=temperature,
-        )
+        # Chatterbox 0.1.7 leaks attention forward-hooks between generate() calls.
+        # Clear before and after each call; each model is assigned to only one worker at a time.
+        clear_alignment_hooks(model)
+        try:
+            wav = model.generate(
+                text,
+                language_id=language,
+                exaggeration=params["exaggeration"],
+                cfg_weight=params["cfg_weight"],
+                temperature=temperature,
+            )
+        finally:
+            clear_alignment_hooks(model)
         audio = wav.squeeze().detach().cpu().numpy().astype("float32")
         if audio.ndim != 1:
             audio = audio.reshape(-1)
@@ -298,6 +358,8 @@ def main():
     import soundfile as sf
     import torch
     from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    install_alignment_none_guard()
 
     if not torch.cuda.is_available():
         raise RuntimeError(
