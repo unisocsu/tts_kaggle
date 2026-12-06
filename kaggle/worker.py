@@ -246,7 +246,9 @@ def install_alignment_none_guard():
             if isinstance(attention, torch.Tensor)
         ]
         if not valid_attentions:
-            log("ALIGNMENT_WARNING: no attention tensors available; skipping this alignment check")
+            if not getattr(self, "_tts_warned_missing_attn", False):
+                log("ALIGNMENT_WARNING: no attention tensors available; skipping alignment checks for this analyzer")
+                self._tts_warned_missing_attn = True
             return logits
         if len(valid_attentions) == len(original_attentions):
             return original_step(self, logits, next_token=next_token)
