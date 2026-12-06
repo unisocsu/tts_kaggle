@@ -32,7 +32,7 @@ PRESETS = {
 
 DIRECTIVE = re.compile(r"^\s*\[\[\s*([^\]]*?)\s*\]\]\s*$")
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?\u2026:;])\s+|\n+")
-MAX_CHUNK = 200
+MAX_CHUNK = 120
 
 
 def log(*args):
@@ -194,11 +194,31 @@ def init_diacritics():
     tokenizer_module._dicta = dicta
     log("DICTA_READY: Hebrew diacritization is enabled")
     return True
-def synth(model, text, params, language):
-    """Generate one chunk; retry with a slightly higher temperature if the length looks wrong."""
+def split_failed_chunk(text):
+    """Split a failed long chunk at a nearby word boundary."""
+    midpoint = len(text) // 2
+    candidates = [i for i, char in enumerate(text) if char.isspace()]
+    if not candidates:
+        return None
+    cut = min(candidates, key=lambda i: abs(i - midpoint))
+    if cut < 1 or cut >= len(text) - 1:
+        return None
+    left, right = text[:cut].strip(), text[cut:].strip()
+    if not left or not right:
+        return None
+    return left, right
+
+
+def synth(model, text, params, language, depth=0):
+    """Generate a chunk; split and regenerate if Chatterbox ends it unusually early."""
+    import numpy as np
+
     best = None
+    expected = max(0.8, len(text) / 12.0)
+    min_duration = max(0.45, 0.45 * expected)
+
     for attempt in range(3):
-        temperature = min(1.2, params["temperature"] + 0.05 * attempt)
+        temperature = min(1.15, params["temperature"] + 0.05 * attempt)
         wav = model.generate(
             text,
             language_id=language,
@@ -207,12 +227,41 @@ def synth(model, text, params, language):
             temperature=temperature,
         )
         audio = wav.squeeze().detach().cpu().numpy().astype("float32")
+        if audio.ndim != 1:
+            audio = audio.reshape(-1)
         duration = len(audio) / model.sr
-        expected = max(1.0, len(text) / 13.0)
         best = audio
-        if 0.3 * expected <= duration <= 3.0 * expected + 3.0:
+
+        if duration >= min_duration:
+            if duration > 3.0 * expected + 3.0:
+                log(f"  long output {duration:.1f}s for {len(text)} chars; keeping generated audio")
             return audio
-        log(f"  odd duration {duration:.1f}s for {len(text)} chars (attempt {attempt + 1}), retrying")
+
+        log(
+            f"  early stop: {duration:.1f}s for {len(text)} chars "
+            f"(attempt {attempt + 1}/3, minimum {min_duration:.1f}s)"
+        )
+
+    # A short generation on a long input commonly indicates early EOS/repetition.
+    # Regenerate the text in smaller pieces instead of silently accepting missing words.
+    parts = split_failed_chunk(text) if depth < 3 and len(text) >= 24 else None
+    if parts:
+        log(f"  splitting failed chunk ({len(text)} chars) into {len(parts[0])}+{len(parts[1])} chars")
+        left = synth(model, parts[0], params, language, depth + 1)
+        right = synth(model, parts[1], params, language, depth + 1)
+        gap = np.zeros(int(model.sr * 0.12), dtype="float32")
+        return np.concatenate((left, gap, right))
+
+    if len(text) >= 24:
+        raise RuntimeError(
+            f"Chatterbox repeatedly stopped early on a {len(text)}-character segment; "
+            "the segment was not added to the output to avoid silently truncating the narration."
+        )
+
+    # Very short phrases can legitimately produce brief audio. Keep the best attempt.
+    if best is None or len(best) == 0:
+        raise RuntimeError(f"Chatterbox produced no audio for: {text!r}")
+    log(f"  warning: keeping short output for a short phrase ({len(text)} chars)")
     return best
 
 
