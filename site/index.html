@@ -71,6 +71,9 @@
   textarea { min-height: 280px; resize: vertical; line-height: 1.85; font-size: 1.05rem; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .voice-menu { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
+  .voice-menu summary { padding: 2px 0; }
+  .voice-menu p { margin-top: 8px; }
   @media (max-width: 560px) { .row, .row3 { grid-template-columns: 1fr; } }
 
   .counter { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; }
@@ -161,6 +164,17 @@
             <select id="voice"><option value="">קול ברירת מחדל של המודל</option></select>
           </div>
         </div>
+        <details class="voice-menu">
+          <summary>ניהול קולות והוספת קול חדש</summary>
+          <p class="small muted">אפשר להעלות דוגמת קול קצרה ונקייה. היא תישמר בתיקיית voices בריפו ותופיע ברשימת הקולות.</p>
+          <label for="voiceFile">קובץ קול (WAV / MP3 / FLAC / OGG / M4A)</label>
+          <input id="voiceFile" type="file" accept="audio/wav,audio/mpeg,audio/flac,audio/ogg,audio/mp4,.wav,.mp3,.flac,.ogg,.m4a">
+          <div class="actions">
+            <button id="uploadVoice" type="button">העלאת קול לרשימה</button>
+            <button id="refreshVoices" type="button">רענון רשימת קולות</button>
+          </div>
+          <p class="small muted">נדרשת הרשאת Contents: Read and write בטוקן. השתמשו רק בהקלטה שיש לכם רשות להשתמש בה.</p>
+        </details>
 
         <details>
           <summary>הנחיות בתוך הטקסט</summary>
@@ -213,7 +227,7 @@
           <input id="repo" dir="ltr" placeholder="owner/repo" autocomplete="off">
           <label for="token">טוקן (Fine-grained)</label>
           <input id="token" dir="ltr" type="password" placeholder="github_pat_..." autocomplete="off">
-          <p class="small muted" style="margin-top:6px">הרשאות לריפו הזה: Actions &rarr; Read and write, Contents &rarr; Read-only.</p>
+          <p class="small muted" style="margin-top:6px">הרשאות לריפו הזה: Actions &rarr; Read and write, Contents &rarr; Read and write (נדרש גם להעלאת קולות).</p>
           <div class="actions">
             <button id="saveSettings" type="button">שמירה</button>
             <button id="clearToken" type="button">מחיקת הטוקן</button>
@@ -529,6 +543,54 @@ async function loadVoices() {
   }
 }
 
+async function uploadVoice() {
+  const file = $('voiceFile').files[0];
+  if (!token) { $('settings').open = true; notify('יש להתחבר ל-GitHub לפני העלאת קול.', 'bad'); return; }
+  if (!file) { notify('בחרו תחילה קובץ קול.', 'bad'); return; }
+  if (!/\.(wav|mp3|flac|ogg|m4a)$/i.test(file.name)) { notify('סוג הקובץ אינו נתמך.', 'bad'); return; }
+  if (file.size > 8 * 1024 * 1024) { notify('הקובץ גדול מדי. הגודל המרבי להעלאה הוא 8MB.', 'bad'); return; }
+
+  const button = $('uploadVoice');
+  button.disabled = true;
+  try {
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + step, bytes.length)));
+    }
+    const base64 = btoa(binary);
+    const safeBase = file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'voice-audio';
+    const dot = safeBase.lastIndexOf('.');
+    const stem = dot > 0 ? safeBase.slice(0, dot) : safeBase;
+    const ext = dot > 0 ? safeBase.slice(dot).toLowerCase() : '.wav';
+    const filename = stem.slice(0, 70) + '-' + Date.now().toString(36) + ext;
+    const res = await gh('/repos/' + repo + '/contents/voices/' + encodeURIComponent(filename), {
+      method: 'PUT',
+      body: {
+        message: 'Add voice sample ' + filename,
+        content: base64,
+        branch: CFG.branch
+      }
+    });
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.json()).message || ''; } catch (e) {}
+      if (res.status === 401 || res.status === 403) throw new Error('אין הרשאת כתיבה ל-Contents. עדכנו את הטוקן ל-Read and write.' + (detail ? ' (' + detail + ')' : ''));
+      throw new Error('GitHub דחה את ההעלאה: HTTP ' + res.status + (detail ? ' — ' + detail : ''));
+    }
+    await loadVoices();
+    $('voice').value = filename;
+    $('voiceFile').value = '';
+    notify('הקול נשמר ונבחר ברשימה. אפשר להשתמש בו בקריינות הבאה.', 'good');
+  } catch (e) {
+    notify('העלאת הקול נכשלה: ' + e.message, 'bad');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /* ---------- submit ---------- */
 
 async function submit() {
@@ -602,6 +664,8 @@ function init() {
   if (!token) $('settings').open = true;
   $('text').addEventListener('input', updateCount);
   $('go').addEventListener('click', submit);
+  $('uploadVoice').addEventListener('click', uploadVoice);
+  $('refreshVoices').addEventListener('click', loadVoices);
   $('saveSettings').addEventListener('click', applySettings);
   $('clearToken').addEventListener('click', () => {
     token = '';
