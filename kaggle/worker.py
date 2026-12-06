@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Runs on Kaggle (GPU). Reads the job JSON, narrates it with Chatterbox Multilingual, writes audio.wav + result.json.
+
+Usage: worker.py JOB_JSON OUT_DIR
+"""
+import base64
+import json
+import os
+import re
+import sys
+import time
+import traceback
+
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+
+JOB_PATH, OUT_DIR = sys.argv[1], sys.argv[2]
+with open(JOB_PATH, encoding="utf-8") as handle:
+    JOB = json.load(handle)
+
+START = time.time()
+WARNINGS = []
+
+# Starting points for each style. Chatterbox recommends a lower cfg_weight and a higher
+# exaggeration for dramatic delivery; tune these after listening to real samples.
+PRESETS = {
+    "neutral": {"exaggeration": 0.5, "cfg_weight": 0.5, "temperature": 0.8},
+    "calm": {"exaggeration": 0.35, "cfg_weight": 0.5, "temperature": 0.7},
+    "story": {"exaggeration": 0.65, "cfg_weight": 0.35, "temperature": 0.8},
+    "joke": {"exaggeration": 0.8, "cfg_weight": 0.3, "temperature": 0.85},
+    "dramatic": {"exaggeration": 0.95, "cfg_weight": 0.25, "temperature": 0.85},
+}
+
+DIRECTIVE = re.compile(r"^\s*\[\[\s*([^\]]*?)\s*\]\]\s*$")
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?\u2026:;])\s+|\n+")
+MAX_CHUNK = 200
+
+
+def log(*args):
+    print(*args, flush=True)
+
+
+def write_result(**fields):
+    data = {"job_id": JOB["job_id"], **fields}
+    with open(os.path.join(OUT_DIR, "result.json"), "w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False)
+
+
+def parse_plan(text, base_name, overrides):
+    """Split the text into paragraphs and [[directives]].
+
+    Directives sit on their own line: [[story]] [[joke]] [[calm]] [[dramatic]] [[neutral]]
+    switch the style, [[base]] returns to the style chosen on the site, [[pause 1.5]] adds silence.
+    """
+    base = dict(PRESETS[base_name])
+    base.update(overrides)
+    current = base
+    plan = []
+    buffer = []
+
+    def flush():
+        if not buffer:
+            return
+        block = "\n".join(buffer)
+        buffer.clear()
+        for paragraph in re.split(r"\n\s*\n", block):
+            paragraph = " ".join(paragraph.split())
+            if paragraph:
+                plan.append(("text", paragraph, current))
+
+    for line in text.split("\n"):
+        match = DIRECTIVE.match(line)
+        if not match:
+            buffer.append(line)
+            continue
+        flush()
+        parts = match.group(1).lower().split()
+        if not parts:
+            continue
+        name = parts[0]
+        if name == "pause":
+            try:
+                seconds = float(parts[1]) if len(parts) > 1 else 1.0
+            except ValueError:
+                seconds = 1.0
+            plan.append(("pause", min(max(seconds, 0.0), 10.0)))
+        elif name in PRESETS:
+            current = dict(PRESETS[name])
+        elif name in ("base", "default"):
+            current = base
+        else:
+            WARNINGS.append(f"unknown directive ignored: {name}")
+    flush()
+    return plan
+
+
+def hard_split(sentence, limit):
+    parts = []
+    while len(sentence) > limit:
+        cut = sentence.rfind(",", 0, limit)
+        if cut < limit * 0.4:
+            cut = sentence.rfind(" ", 0, limit)
+        if cut < limit * 0.4:
+            cut = limit
+        if sentence[cut:cut + 1] == ",":
+            piece, sentence = sentence[:cut + 1], sentence[cut + 1:]
+        elif sentence[cut:cut + 1] == " ":
+            piece, sentence = sentence[:cut], sentence[cut + 1:]
+        else:
+            piece, sentence = sentence[:cut], sentence[cut:]
+        if piece.strip():
+            parts.append(piece.strip())
+        sentence = sentence.strip()
+    if sentence:
+        parts.append(sentence)
+    return parts
+
+
+def split_chunks(paragraph):
+    """Pack sentences into chunks of at most MAX_CHUNK characters."""
+    sentences = []
+    for sentence in SENTENCE_SPLIT.split(paragraph):
+        sentence = sentence.strip()
+        if sentence:
+            sentences.extend(hard_split(sentence, MAX_CHUNK))
+    chunks, current = [], ""
+    for sentence in sentences:
+        if current and len(current) + 1 + len(sentence) > MAX_CHUNK:
+            chunks.append(current)
+            current = sentence
+        else:
+            current = f"{current} {sentence}".strip()
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def init_diacritics():
+    """Chatterbox adds Hebrew niqqud through dicta-onnx. Make sure it really works, and say so if not."""
+    try:
+        from dicta_onnx import Dicta
+        import chatterbox.models.tokenizers.tokenizer as tokenizer_module
+
+        dicta = Dicta()
+        sample = dicta.add_diacritics("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd")
+        log("dicta sample:", sample)
+        tokenizer_module._dicta = dicta
+        if sample == "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd":
+            WARNINGS.append("dicta returned text without niqqud; pronunciation may be weaker")
+            return False
+        return True
+    except Exception as error:
+        WARNINGS.append(f"dicta unavailable, Hebrew will be read without niqqud: {error}")
+        log("dicta unavailable:", error)
+        return False
+
+
+def synth(model, text, params, language):
+    """Generate one chunk; retry with a slightly higher temperature if the length looks wrong."""
+    best = None
+    for attempt in range(3):
+        temperature = min(1.2, params["temperature"] + 0.05 * attempt)
+        wav = model.generate(
+            text,
+            language_id=language,
+            exaggeration=params["exaggeration"],
+            cfg_weight=params["cfg_weight"],
+            temperature=temperature,
+        )
+        audio = wav.squeeze().detach().cpu().numpy().astype("float32")
+        duration = len(audio) / model.sr
+        expected = max(1.0, len(text) / 13.0)
+        best = audio
+        if 0.3 * expected <= duration <= 3.0 * expected + 3.0:
+            return audio
+        log(f"  odd duration {duration:.1f}s for {len(text)} chars (attempt {attempt + 1}), retrying")
+    return best
+
+
+def main():
+    import numpy as np
+    import soundfile as sf
+    import torch
+
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "No GPU in this Kaggle session. Check that the Kaggle account is phone-verified "
+            "and that GPU and Internet are allowed for this kernel."
+        )
+
+    language = JOB.get("language", "he")
+    diacritics = init_diacritics() if language == "he" else None
+
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+    version = JOB.get("model", "v3")
+    try:
+        model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model=version)
+    except Exception as error:
+        WARNINGS.append(f"model {version} failed to load ({error}); fell back to v2")
+        version = "v2"
+        model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model=version)
+
+    plan = parse_plan(JOB["text"], JOB.get("preset", "story"), JOB.get("overrides") or {})
+    if JOB.get("voice_b64"):
+        voice_path = "/tmp/voice.flac"
+        with open(voice_path, "wb") as handle:
+            handle.write(base64.b64decode(JOB["voice_b64"]))
+        first = next((item[2] for item in plan if item[0] == "text"), PRESETS["neutral"])
+        model.prepare_conditionals(voice_path, exaggeration=first["exaggeration"])
+
+    sr = model.sr
+    small_gap = np.zeros(int(sr * 0.18), dtype="float32")
+    paragraph_gap = np.zeros(int(sr * 0.55), dtype="float32")
+
+    total = sum(len(split_chunks(item[1])) for item in plan if item[0] == "text")
+    log(f"{total} chunks to generate")
+
+    pieces, done = [], 0
+    for item in plan:
+        if item[0] == "pause":
+            pieces.append(np.zeros(int(sr * item[1]), dtype="float32"))
+            continue
+        _, paragraph, params = item
+        chunks = split_chunks(paragraph)
+        for index, chunk in enumerate(chunks):
+            done += 1
+            started = time.time()
+            audio = synth(model, chunk, params, language)
+            pieces.append(audio)
+            if index < len(chunks) - 1:
+                pieces.append(small_gap)
+            log(f"[{done}/{total}] {len(chunk)} chars -> {len(audio) / sr:.1f}s in {time.time() - started:.1f}s")
+        pieces.append(paragraph_gap)
+
+    if not pieces:
+        raise RuntimeError("Nothing to narrate after parsing the text")
+
+    audio = np.concatenate(pieces)
+    peak = float(np.abs(audio).max()) if len(audio) else 0.0
+    if peak > 0.98:
+        audio = audio * (0.98 / peak)
+
+    sf.write(os.path.join(OUT_DIR, "audio.wav"), audio, sr, subtype="PCM_16")
+    write_result(
+        status="ok",
+        duration=round(len(audio) / sr, 2),
+        chunks=total,
+        sr=sr,
+        model=version,
+        diacritics=diacritics,
+        gpu=torch.cuda.get_device_name(0),
+        elapsed=round(time.time() - START),
+        warnings=WARNINGS,
+    )
+    log("Done.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        trace = traceback.format_exc()
+        log(trace)
+        write_result(status="error", error=trace[-3000:], warnings=WARNINGS)
+        sys.exit(1)

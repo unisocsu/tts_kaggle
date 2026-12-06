@@ -1,0 +1,103 @@
+name: TTS (Kaggle GPU)
+
+# The run name carries the job id so the website can find its own run.
+run-name: tts ${{ inputs.job_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Job id (created by the website)"
+        required: true
+        type: string
+      text:
+        description: "Text to narrate"
+        required: true
+        type: string
+      language:
+        description: "Language code"
+        required: false
+        default: "he"
+        type: string
+      preset:
+        description: "Base style: neutral, calm, story, joke, dramatic"
+        required: false
+        default: "story"
+        type: string
+      exaggeration:
+        description: "Optional override (0.25-2.0)"
+        required: false
+        default: ""
+        type: string
+      cfg_weight:
+        description: "Optional override (0-1)"
+        required: false
+        default: ""
+        type: string
+      temperature:
+        description: "Optional override (0.3-1.5)"
+        required: false
+        default: ""
+        type: string
+      voice:
+        description: "Optional reference voice file from voices/"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USER_NAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      JOB_ID: ${{ inputs.job_id }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: |
+          python -m pip install --quiet "kaggle>=1.6,<1.8"
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
+      - name: Check Kaggle credentials
+        run: |
+          if [ -z "$KAGGLE_USERNAME" ] || [ -z "$KAGGLE_KEY" ]; then
+            echo "::error::Missing repository secrets KAGGLE_USER_NAME / KAGGLE_KEY"
+            exit 1
+          fi
+
+      # Inputs are read from the event payload file, never interpolated into shell.
+      - name: Prepare Kaggle kernel
+        run: python scripts/prepare_job.py
+
+      - name: Push kernel to Kaggle (starts the run)
+        run: kaggle kernels push -p build/kernel
+
+      - name: Wait for Kaggle
+        run: python scripts/wait_kaggle.py
+
+      - name: Package result
+        run: python scripts/finish_job.py
+
+      - name: Publish result to the results branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/publish_results.sh
+
+      - name: Publish failure note
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/finish_job.py --failed || true
+          bash scripts/publish_results.sh || true

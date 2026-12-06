@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>קריינות בעברית</title>
+<style>
+  :root {
+    --bg: #eef1f0;
+    --panel: #ffffff;
+    --ink: #17202a;
+    --muted: #5d6b77;
+    --line: #d5dcd9;
+    --accent: #0b5e63;
+    --accent-ink: #ffffff;
+    --wait: #8a5a00;
+    --ok: #17673f;
+    --bad: #a3261d;
+    --focus: #1f6feb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1514;
+      --panel: #172120;
+      --ink: #e6ecea;
+      --muted: #9aaaa6;
+      --line: #2a3835;
+      --accent: #4fb3b8;
+      --accent-ink: #06201f;
+      --wait: #e0a93b;
+      --ok: #62d08f;
+      --bad: #ff8a80;
+      --focus: #7aa8ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", "Heebo", "Arial Hebrew", Arial, sans-serif;
+  }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  p { margin: 0 0 8px; }
+  .lead { color: var(--muted); max-width: 60ch; margin-bottom: 20px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.85rem; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .panel + .panel { margin-top: 16px; }
+
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  label:first-child { margin-top: 0; }
+  textarea, input, select {
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 11px;
+  }
+  select option { background: var(--panel); color: var(--ink); }
+  textarea { min-height: 280px; resize: vertical; line-height: 1.85; font-size: 1.05rem; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 560px) { .row, .row3 { grid-template-columns: 1fr; } }
+
+  .counter { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; }
+  button {
+    font: inherit;
+    cursor: pointer;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    padding: 8px 14px;
+  }
+  button.primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: var(--accent);
+    font-weight: 700;
+    padding: 11px 20px;
+  }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  code {
+    font-family: ui-monospace, Consolas, monospace;
+    direction: ltr;
+    unicode-bidi: embed;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 0.9em;
+  }
+  .tags { margin: 8px 0 0; padding-inline-start: 18px; }
+  .tags li { margin-bottom: 4px; }
+
+  .notice { margin-top: 12px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
+  .notice.bad { border-color: var(--bad); color: var(--bad); }
+  .notice.good { border-color: var(--ok); color: var(--ok); }
+  .notice[hidden] { display: none; }
+
+  .job { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--panel); }
+  .job + .job { margin-top: 10px; }
+  .job-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .chip { font-size: 0.82rem; font-weight: 700; border: 1px solid currentColor; border-radius: 999px; padding: 1px 10px; }
+  .chip.queued, .chip.running, .chip.loading { color: var(--wait); }
+  .chip.done { color: var(--ok); }
+  .chip.failed { color: var(--bad); }
+  .preview { margin: 0 0 8px; max-height: 4.8em; overflow: hidden; }
+  .job-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .job-actions button, .job-actions a { font-size: 0.9rem; padding: 5px 10px; }
+  .job-actions a { color: var(--accent); border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
+  audio { width: 100%; margin-top: 8px; }
+  .err { white-space: pre-wrap; word-break: break-word; color: var(--bad); font-size: 0.85rem; max-height: 9em; overflow: auto; direction: ltr; text-align: left; }
+  .link { color: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .chip.running { animation: pulse 1.8s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: 0.55; } }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>קריינות בעברית</h1>
+  <p class="lead">כותבים טקסט, בוחרים סגנון, והקריינות נוצרת על GPU של Kaggle. הרצה אחת לוקחת כמה דקות, כי כל עבודה מתקינה את המודל מחדש.</p>
+
+  <div class="layout">
+    <section>
+      <div class="panel">
+        <label for="text">הטקסט להקראה</label>
+        <textarea id="text" spellcheck="false" placeholder="היה היה פעם...&#10;&#10;[[joke]]&#10;שמעתם את הבדיחה על ...?&#10;&#10;[[pause 1.5]]"></textarea>
+        <div class="counter small muted"><span id="count">0</span><span>עד 60,000 תווים</span></div>
+
+        <div class="row">
+          <div>
+            <label for="preset">סגנון</label>
+            <select id="preset">
+              <option value="story" selected>סיפור</option>
+              <option value="joke">בדיחה</option>
+              <option value="calm">רגוע</option>
+              <option value="neutral">ניטרלי</option>
+              <option value="dramatic">דרמטי</option>
+            </select>
+          </div>
+          <div>
+            <label for="voice">קול</label>
+            <select id="voice"><option value="">קול ברירת מחדל של המודל</option></select>
+          </div>
+        </div>
+
+        <details>
+          <summary>הנחיות בתוך הטקסט</summary>
+          <p class="small muted">כל הנחיה נכתבת לבד בשורה משלה, והיא משפיעה על כל מה שאחריה.</p>
+          <ul class="tags small">
+            <li><code>[[story]]</code> <code>[[joke]]</code> <code>[[calm]]</code> <code>[[dramatic]]</code> <code>[[neutral]]</code> עוברים לסגנון אחר.</li>
+            <li><code>[[base]]</code> חוזרים לסגנון שנבחר למעלה.</li>
+            <li><code>[[pause 1.5]]</code> שקט של שנייה וחצי (עד 10).</li>
+            <li>שורה ריקה בין פסקאות יוצרת הפסקה טבעית.</li>
+          </ul>
+        </details>
+
+        <details>
+          <summary>הגדרות מתקדמות</summary>
+          <div class="row">
+            <div>
+              <label for="language">שפה</label>
+              <select id="language">
+                <option value="he" selected>עברית</option>
+                <option value="en">אנגלית</option>
+                <option value="ar">ערבית</option>
+                <option value="ru">רוסית</option>
+                <option value="fr">צרפתית</option>
+                <option value="es">ספרדית</option>
+                <option value="de">גרמנית</option>
+              </select>
+            </div>
+            <div></div>
+          </div>
+          <p class="small muted" style="margin-top:10px">ערכים ריקים משתמשים בברירת המחדל של הסגנון. הערכים כאן משנים רק את הסגנון שנבחר למעלה, לא הנחיות <code>[[...]]</code> בתוך הטקסט.</p>
+          <div class="row3">
+            <div><label for="exaggeration">עוצמת רגש</label><input id="exaggeration" type="number" step="0.05" min="0.25" max="2" inputmode="decimal" placeholder="אוטומטי"></div>
+            <div><label for="cfg">קצב והקפדה (cfg)</label><input id="cfg" type="number" step="0.05" min="0" max="1" inputmode="decimal" placeholder="אוטומטי"></div>
+            <div><label for="temperature">גיוון (temperature)</label><input id="temperature" type="number" step="0.05" min="0.3" max="1.5" inputmode="decimal" placeholder="אוטומטי"></div>
+          </div>
+        </details>
+
+        <div class="actions">
+          <button id="go" class="primary" type="button">צור קריינות</button>
+          <span id="hint" class="small muted"></span>
+        </div>
+        <div id="notice" class="notice" hidden role="status"></div>
+      </div>
+
+      <div class="panel">
+        <details id="settings">
+          <summary>חיבור ל-GitHub</summary>
+          <p class="small muted" style="margin-top:8px">האתר מפעיל את ה-Workflow דרך ה-API של GitHub, ולכן צריך טוקן. הוא נשמר רק בדפדפן הזה.</p>
+          <label for="repo">ריפו</label>
+          <input id="repo" dir="ltr" placeholder="owner/repo" autocomplete="off">
+          <label for="token">טוקן (Fine-grained)</label>
+          <input id="token" dir="ltr" type="password" placeholder="github_pat_..." autocomplete="off">
+          <p class="small muted" style="margin-top:6px">הרשאות לריפו הזה: Actions &rarr; Read and write, Contents &rarr; Read-only.</p>
+          <div class="actions">
+            <button id="saveSettings" type="button">שמירה</button>
+            <button id="clearToken" type="button">מחיקת הטוקן</button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section>
+      <h2>עבודות</h2>
+      <p id="empty" class="muted">עדיין אין קריינויות. אחרי שתיצרו אחת היא תופיע כאן.</p>
+      <div id="jobs"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+'use strict';
+
+const CFG = {
+  defaultRepo: 'unisocsu/tts_kaggle',
+  branch: 'main',
+  resultsBranch: 'results',
+  workflow: 'tts.yml',
+  maxChars: 60000,
+  pollMs: 12000,
+  historyCount: 12
+};
+const KEY = { token: 'tts.token', repo: 'tts.repo', jobs: 'tts.jobs' };
+const STATE_LABEL = { queued: 'בתור', running: 'רץ', loading: 'נטען', done: 'מוכן', failed: 'נכשל' };
+
+const $ = (id) => document.getElementById(id);
+
+const store = {
+  get(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* storage may be unavailable */ } },
+  del(key) { try { localStorage.removeItem(key); } catch (e) { /* ignore */ } }
+};
+
+function guessRepo() {
+  const saved = store.get(KEY.repo, '');
+  if (saved) return saved;
+  const host = location.hostname;
+  if (host.endsWith('.github.io')) {
+    const owner = host.split('.')[0];
+    const name = location.pathname.split('/').filter(Boolean)[0];
+    if (owner && name) return owner + '/' + name;
+  }
+  return CFG.defaultRepo;
+}
+
+let repo = guessRepo();
+let token = store.get(KEY.token, '');
+let jobs = [];
+try { jobs = JSON.parse(store.get(KEY.jobs, '[]')) || []; } catch (e) { jobs = []; }
+const nodes = new Map();
+const blobUrls = new Map();
+
+function saveJobs() {
+  const slim = jobs.slice(0, 40).map((j) => ({
+    id: j.id, created: j.created, preview: j.preview, state: j.state,
+    runUrl: j.runUrl, error: j.error, meta: j.meta, tries: j.tries
+  }));
+  store.set(KEY.jobs, JSON.stringify(slim));
+}
+
+async function gh(path, opts) {
+  const o = opts || {};
+  const headers = {
+    'Accept': o.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  if (o.body) headers['Content-Type'] = 'application/json';
+  return fetch('https://api.github.com' + path, {
+    method: o.method || 'GET',
+    headers: headers,
+    body: o.body ? JSON.stringify(o.body) : undefined
+  });
+}
+
+function el(tag, attrs, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') node.className = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  node.append(...kids);
+  return node;
+}
+
+function notify(message, kind) {
+  const box = $('notice');
+  box.textContent = message;
+  box.className = 'notice' + (kind ? ' ' + kind : '');
+  box.hidden = !message;
+}
+
+function newId() {
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) => (b % 36).toString(36)).join('');
+  return Date.now().toString(36) + random;
+}
+
+function idTime(id) {
+  const t = parseInt(id.slice(0, 8), 36);
+  return Number.isFinite(t) ? t : Date.now();
+}
+
+function formatTime(ms) {
+  return new Date(ms).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function formatDuration(sec) {
+  if (!sec && sec !== 0) return '';
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+/* ---------- job rendering ---------- */
+
+function jobNode(j) {
+  const meta = j.meta || {};
+  const card = el('article', { class: 'job' });
+  card.append(el('div', { class: 'job-head' },
+    el('span', { class: 'chip ' + j.state }, STATE_LABEL[j.state] || j.state),
+    el('span', { class: 'small muted' }, formatTime(j.created))
+  ));
+  card.append(el('p', { class: 'preview' }, j.preview || meta.preview || ''));
+
+  if (j.state === 'done') {
+    const bits = [];
+    if (meta.duration != null) bits.push('אורך ' + formatDuration(meta.duration));
+    if (meta.preset) bits.push('סגנון ' + meta.preset);
+    if (meta.diacritics === false) bits.push('בלי ניקוד אוטומטי');
+    if (bits.length) card.append(el('p', { class: 'small muted' }, bits.join(' | ')));
+    if (meta.warnings && meta.warnings.length) card.append(el('p', { class: 'small muted' }, 'אזהרות: ' + meta.warnings.join('; ')));
+    const player = el('audio', { controls: '', preload: 'none' });
+    const download = el('a', { download: 'tts-' + j.id + '.mp3', hidden: '' }, 'הורדה');
+    const loadBtn = el('button', { type: 'button', onclick: () => loadAudio(j, player, download, loadBtn) }, 'טעינת הקול');
+    card.append(player);
+    card.append(el('div', { class: 'job-actions' }, loadBtn, download,
+      el('button', { type: 'button', onclick: () => reuse(j) }, 'שימוש חוזר בטקסט')));
+    if (j.autoload) { j.autoload = false; loadAudio(j, player, download, loadBtn); }
+  }
+  if (j.state === 'failed') {
+    card.append(el('div', { class: 'err' }, j.error || meta.error || 'ההרצה נכשלה.'));
+    card.append(el('div', { class: 'job-actions' },
+      el('button', { type: 'button', onclick: () => reuse(j) }, 'שימוש חוזר בטקסט')));
+  }
+  const links = el('div', { class: 'job-actions' });
+  const runUrl = j.runUrl || meta.run_url;
+  if (runUrl) links.append(el('a', { href: runUrl, target: '_blank', rel: 'noopener' }, 'הרצה ב-GitHub'));
+  if (meta.kaggle_url) links.append(el('a', { href: meta.kaggle_url, target: '_blank', rel: 'noopener' }, 'Kaggle'));
+  links.append(el('button', { type: 'button', onclick: () => removeJob(j.id) }, 'הסרה מהרשימה'));
+  card.append(links);
+  return card;
+}
+
+function syncJobs() {
+  const box = $('jobs');
+  const ids = new Set(jobs.map((j) => j.id));
+  for (const [id, node] of nodes) {
+    if (!ids.has(id)) { node.remove(); nodes.delete(id); }
+  }
+  jobs.forEach((j, i) => {
+    const sig = JSON.stringify([j.state, j.error, j.meta && j.meta.status]);
+    const existing = nodes.get(j.id);
+    if (existing && existing.dataset.sig === sig) return;
+    const fresh = jobNode(j);
+    fresh.dataset.sig = sig;
+    if (existing) {
+      existing.replaceWith(fresh);
+    } else {
+      const after = jobs.slice(i + 1).map((x) => nodes.get(x.id)).find(Boolean);
+      if (after) box.insertBefore(fresh, after); else box.append(fresh);
+    }
+    nodes.set(j.id, fresh);
+  });
+  $('empty').hidden = jobs.length > 0;
+}
+
+function removeJob(id) {
+  jobs = jobs.filter((j) => j.id !== id);
+  saveJobs();
+  syncJobs();
+}
+
+/* ---------- results ---------- */
+
+async function loadResult(j) {
+  const res = await gh('/repos/' + repo + '/contents/jobs/' + j.id + '/meta.json?ref=' + CFG.resultsBranch, { raw: true });
+  if (!res.ok) return false;
+  let meta;
+  try { meta = await res.json(); } catch (e) { return false; }
+  j.meta = meta;
+  j.preview = j.preview || meta.preview;
+  if (meta.status === 'done') {
+    j.state = 'done';
+  } else {
+    j.state = 'failed';
+    j.error = meta.error;
+  }
+  return true;
+}
+
+async function loadAudio(j, player, download, button) {
+  button.disabled = true;
+  try {
+    let url = blobUrls.get(j.id);
+    if (!url) {
+      if (token) {
+        const res = await gh('/repos/' + repo + '/contents/jobs/' + j.id + '/audio.mp3?ref=' + CFG.resultsBranch, { raw: true });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        url = URL.createObjectURL(await res.blob());
+        blobUrls.set(j.id, url);
+      } else {
+        url = 'https://raw.githubusercontent.com/' + repo + '/' + CFG.resultsBranch + '/jobs/' + j.id + '/audio.mp3';
+      }
+    }
+    player.src = url;
+    download.href = url;
+    download.hidden = false;
+    button.remove();
+  } catch (e) {
+    button.disabled = false;
+    notify('טעינת הקול נכשלה: ' + e.message, 'bad');
+  }
+}
+
+async function reuse(j) {
+  const res = await gh('/repos/' + repo + '/contents/jobs/' + j.id + '/text.txt?ref=' + CFG.resultsBranch, { raw: true });
+  if (!res.ok) { notify('לא נמצא הטקסט המקורי.', 'bad'); return; }
+  $('text').value = await res.text();
+  updateCount();
+  $('text').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* ---------- polling ---------- */
+
+let polling = false;
+async function pollJobs() {
+  if (polling || !token) return;
+  const active = jobs.filter((j) => j.state === 'queued' || j.state === 'running');
+  if (!active.length) return;
+  polling = true;
+  try {
+    const res = await gh('/repos/' + repo + '/actions/runs?event=workflow_dispatch&per_page=40');
+    if (!res.ok) return;
+    const data = await res.json();
+    for (const j of active) {
+      const run = (data.workflow_runs || []).find((r) => r.display_title === 'tts ' + j.id);
+      if (!run) {
+        if (Date.now() - j.created > 180000) { j.state = 'failed'; j.error = 'ההרצה לא נמצאה ב-GitHub.'; }
+        continue;
+      }
+      j.runUrl = run.html_url;
+      if (run.status === 'completed') {
+        const found = await loadResult(j);
+        if (found) {
+          if (j.state === 'done') j.autoload = true;
+        } else {
+          j.tries = (j.tries || 0) + 1;
+          if (j.tries > 6) {
+            j.state = 'failed';
+            j.error = run.conclusion === 'success' ? 'לא נמצאו תוצאות ב-branch results.' : 'ההרצה נכשלה. פרטים בלוג של ה-Action.';
+          }
+        }
+      } else {
+        j.state = run.status === 'in_progress' ? 'running' : 'queued';
+      }
+    }
+    saveJobs();
+    syncJobs();
+  } catch (e) {
+    /* network hiccup: try again on the next tick */
+  } finally {
+    polling = false;
+  }
+}
+
+async function loadHistory() {
+  try {
+    const res = await gh('/repos/' + repo + '/contents/jobs?ref=' + CFG.resultsBranch);
+    if (!res.ok) return;
+    const list = (await res.json()).filter((x) => x.type === 'dir').map((x) => x.name).sort().reverse().slice(0, CFG.historyCount);
+    const known = new Set(jobs.map((j) => j.id));
+    for (const id of list) {
+      if (known.has(id)) continue;
+      const j = { id: id, created: idTime(id), state: 'loading' };
+      if (await loadResult(j)) jobs.push(j);
+    }
+    jobs.sort((a, b) => b.created - a.created);
+    saveJobs();
+    syncJobs();
+  } catch (e) {
+    /* history is optional */
+  }
+}
+
+async function loadVoices() {
+  const select = $('voice');
+  select.replaceChildren(new Option('קול ברירת מחדל של המודל', ''));
+  try {
+    const res = await gh('/repos/' + repo + '/contents/voices?ref=' + CFG.branch);
+    if (!res.ok) return;
+    for (const f of await res.json()) {
+      if (f.type === 'file' && /\.(wav|mp3|flac|ogg|m4a)$/i.test(f.name)) select.append(new Option(f.name, f.name));
+    }
+  } catch (e) {
+    /* voices are optional */
+  }
+}
+
+/* ---------- submit ---------- */
+
+async function submit() {
+  const text = $('text').value.trim();
+  if (!token) { $('settings').open = true; notify('צריך להזין טוקן של GitHub בהגדרות החיבור.', 'bad'); return; }
+  if (!text) { notify('כתבו קודם טקסט להקראה.', 'bad'); return; }
+  if (text.length > CFG.maxChars) { notify('הטקסט ארוך מדי. המקסימום הוא ' + CFG.maxChars + ' תווים.', 'bad'); return; }
+
+  const id = newId();
+  const inputs = {
+    job_id: id,
+    text: text,
+    language: $('language').value,
+    preset: $('preset').value,
+    exaggeration: $('exaggeration').value.trim(),
+    cfg_weight: $('cfg').value.trim(),
+    temperature: $('temperature').value.trim(),
+    voice: $('voice').value
+  };
+  $('go').disabled = true;
+  notify('שולח...', '');
+  try {
+    const res = await gh('/repos/' + repo + '/actions/workflows/' + CFG.workflow + '/dispatches', {
+      method: 'POST',
+      body: { ref: CFG.branch, inputs: inputs }
+    });
+    if (res.status !== 204) {
+      let detail = '';
+      try { detail = (await res.json()).message || ''; } catch (e) { /* no body */ }
+      const hint = res.status === 401 ? 'הטוקן לא תקין או שפג תוקפו.'
+        : (res.status === 403 || res.status === 404) ? 'אין הרשאה, או שה-Workflow לא קיים ב-' + CFG.branch + '. בדקו ש-Actions הוא Read and write.'
+        : 'GitHub דחה את הבקשה.';
+      throw new Error(hint + (detail ? ' (' + detail + ')' : ''));
+    }
+    jobs.unshift({ id: id, created: Date.now(), preview: text.slice(0, 120), state: 'queued' });
+    saveJobs();
+    syncJobs();
+    notify('נשלח. ההרצה מתחילה, וההתקדמות מופיעה בצד.', 'good');
+    setTimeout(pollJobs, 6000);
+  } catch (e) {
+    notify(e.message, 'bad');
+  } finally {
+    $('go').disabled = false;
+  }
+}
+
+/* ---------- settings and wiring ---------- */
+
+function updateCount() {
+  const n = $('text').value.length;
+  const counter = $('count');
+  counter.textContent = n.toLocaleString('he-IL') + ' תווים';
+  counter.style.color = n > CFG.maxChars ? 'var(--bad)' : '';
+}
+
+function applySettings() {
+  const newRepo = $('repo').value.trim() || CFG.defaultRepo;
+  const newToken = $('token').value.trim();
+  repo = newRepo;
+  store.set(KEY.repo, repo);
+  if (newToken) { token = newToken; store.set(KEY.token, token); $('token').value = ''; }
+  $('hint').textContent = token ? '' : 'לא מחובר: אפשר לצפות בתוצאות, אבל לא ליצור חדשות.';
+  notify('ההגדרות נשמרו.', 'good');
+  loadVoices();
+  loadHistory();
+}
+
+function init() {
+  $('repo').value = repo;
+  $('hint').textContent = token ? '' : 'לא מחובר: אפשר לצפות בתוצאות, אבל לא ליצור חדשות.';
+  if (!token) $('settings').open = true;
+  $('text').addEventListener('input', updateCount);
+  $('go').addEventListener('click', submit);
+  $('saveSettings').addEventListener('click', applySettings);
+  $('clearToken').addEventListener('click', () => {
+    token = '';
+    store.del(KEY.token);
+    $('hint').textContent = 'לא מחובר: אפשר לצפות בתוצאות, אבל לא ליצור חדשות.';
+    notify('הטוקן נמחק מהדפדפן.', 'good');
+  });
+  updateCount();
+  syncJobs();
+  loadVoices();
+  loadHistory();
+  setInterval(pollJobs, CFG.pollMs);
+  pollJobs();
+}
+
+init();
+</script>
+</body>
+</html>
