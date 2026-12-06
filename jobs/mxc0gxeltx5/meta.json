@@ -1,6 +1,6 @@
 {
   "job_id": "mxc0gxeltx5",
-  "created": "2026-12-06T15:50:48+00:00",
+  "created": "2026-12-06T15:53:37+00:00",
   "language": "he",
   "preset": "story",
   "voice": "",
@@ -9,5 +9,5 @@
   "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47668666695",
   "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxc0gxeltx5",
   "status": "failed",
-  "error": "Kaggle run ended with status 'kernelworkerstatus.cancel_acknowledged' and no usable result"
+  "error": "e \"/tmp/tts-python-packages/chatterbox/tts.py\", line 11, in <module>\n    from .models.t3 import T3\n  File \"/tmp/tts-python-packages/chatterbox/models/t3/__init__.py\", line 1, in <module>\n    from .t3 import T3\n  File \"/tmp/tts-python-packages/chatterbox/models/t3/t3.py\", line 12, in <module>\n    from transformers import LlamaModel, LlamaConfig, GPT2Config, GPT2Model\n  File \"/tmp/tts-python-packages/transformers/__init__.py\", line 30, in <module>\n    from . import dependency_versions_check\n  File \"/tmp/tts-python-packages/transformers/dependency_versions_check.py\", line 56, in <module>\n    require_version_core(deps[pkg])\n    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^\n  File \"/tmp/tts-python-packages/transformers/utils/versions.py\", line 116, in require_version_core\n    return require_version(requirement, hint)\n  File \"/tmp/tts-python-packages/transformers/utils/versions.py\", line 110, in require_version\n    _compare_versions(op, got_ver, want_ver, requirement, pkg, hint)\n    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/tts-python-packages/transformers/utils/versions.py\", line 43, in _compare_versions\n    raise ImportError(\n        f\"{requirement} is required for a normal functioning of this module, but found {pkg}=={got_ver}.{hint}\"\n    )\nImportError: tokenizers>=0.22.0,<=0.23.0 is required for a normal functioning of this module, but found tokenizers==0.23.3.\nTry: `pip install transformers -U` or `pip install -e '.[dev]'` if you're working with git main\n"
 }
