@@ -265,10 +265,39 @@ def synth(model, text, params, language, depth=0):
     return best
 
 
+def load_model(device, requested_version, supports_version):
+    """Load an independent Chatterbox model on the requested GPU."""
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+    if supports_version:
+        try:
+            model = ChatterboxMultilingualTTS.from_pretrained(
+                device=device, t3_model=requested_version
+            )
+            return model, requested_version
+        except Exception as error:
+            WARNINGS.append(
+                f"{device}: model {requested_version} failed to load ({error}); fell back to v2"
+            )
+            model = ChatterboxMultilingualTTS.from_pretrained(
+                device=device, t3_model="v2"
+            )
+            return model, "v2"
+
+    if requested_version != "v2":
+        WARNINGS.append(
+            f"{device}: installed Chatterbox build does not support selecting "
+            f"{requested_version}; using its default v2 model"
+        )
+    model = ChatterboxMultilingualTTS.from_pretrained(device=device)
+    return model, "v2"
+
+
 def main():
     import numpy as np
     import soundfile as sf
     import torch
+    from concurrent.futures import ThreadPoolExecutor, as_completed
 
     if not torch.cuda.is_available():
         raise RuntimeError(
@@ -276,30 +305,44 @@ def main():
             "and that GPU and Internet are allowed for this kernel."
         )
 
+    gpu_count = torch.cuda.device_count()
+    if gpu_count < 2:
+        raise RuntimeError(
+            f"Two-GPU parallel generation was requested, but PyTorch sees only {gpu_count} GPU(s). "
+            "Enable a Kaggle accelerator with two GPUs before running this job."
+        )
+
+    # Use exactly two independent model instances, one on each GPU.
+    devices = ["cuda:0", "cuda:1"]
+    for index, device in enumerate(devices):
+        log(f"GPU_{index}:", torch.cuda.get_device_name(index))
+    log("GPU_PARALLEL_MODE: enabled; two independent workers")
+
     language = JOB.get("language", "he")
     diacritics = init_diacritics() if language == "he" else None
 
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+    import inspect
 
     version = JOB.get("model", "v3")
-    # chatterbox-tts 0.1.7 on PyPI may expose an older from_pretrained()
-    # signature without t3_model. In that build the built-in model is v2.
-    import inspect
-    pretrained_params = inspect.signature(ChatterboxMultilingualTTS.from_pretrained).parameters
-    if "t3_model" in pretrained_params:
-        try:
-            model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model=version)
-        except Exception as error:
-            WARNINGS.append(f"model {version} failed to load ({error}); fell back to v2")
-            version = "v2"
-            model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model=version)
-    else:
-        if version != "v2":
-            WARNINGS.append(
-                f"installed Chatterbox build does not support selecting {version}; using its default v2 model"
+    pretrained_params = inspect.signature(
+        ChatterboxMultilingualTTS.from_pretrained
+    ).parameters
+    supports_version = "t3_model" in pretrained_params
+
+    models = []
+    actual_version = version
+    for index, device in enumerate(devices):
+        log(f"Loading Chatterbox model on {device}...")
+        model, loaded_version = load_model(device, actual_version, supports_version)
+        if index == 0:
+            actual_version = loaded_version
+        elif loaded_version != actual_version:
+            raise RuntimeError(
+                f"GPU models loaded different model versions: {actual_version} and {loaded_version}"
             )
-        version = "v2"
-        model = ChatterboxMultilingualTTS.from_pretrained(device="cuda")
+        models.append(model)
+        log(f"MODEL_READY: {device}; model={loaded_version}")
 
     plan = parse_plan(JOB["text"], JOB.get("preset", "story"), JOB.get("overrides") or {})
     if JOB.get("voice_b64"):
@@ -307,32 +350,54 @@ def main():
         with open(voice_path, "wb") as handle:
             handle.write(base64.b64decode(JOB["voice_b64"]))
         first = next((item[2] for item in plan if item[0] == "text"), PRESETS["neutral"])
-        model.prepare_conditionals(voice_path, exaggeration=first["exaggeration"])
+        for index, model in enumerate(models):
+            log(f"Preparing reference voice on cuda:{index}...")
+            model.prepare_conditionals(voice_path, exaggeration=first["exaggeration"])
 
-    sr = model.sr
+    sr = models[0].sr
+    if any(model.sr != sr for model in models):
+        raise RuntimeError("The two GPU models use different sample rates")
     small_gap = np.zeros(int(sr * 0.18), dtype="float32")
     paragraph_gap = np.zeros(int(sr * 0.55), dtype="float32")
 
     total = sum(len(split_chunks(item[1])) for item in plan if item[0] == "text")
-    log(f"{total} chunks to generate")
+    log(f"{total} chunks to generate across 2 GPUs")
 
-    pieces, done = [], 0
-    for item in plan:
-        if item[0] == "pause":
-            pieces.append(np.zeros(int(sr * item[1]), dtype="float32"))
-            continue
-        _, paragraph, params = item
-        chunks = split_chunks(paragraph)
-        for index, chunk in enumerate(chunks):
+    # Submit chunks in alternating order to GPU 0 and GPU 1. Futures are then
+    # collected in the original text order, so the final narration is never shuffled.
+    ordered_parts = []
+    futures = []
+    done = 0
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="tts-gpu") as pool:
+        for item in plan:
+            if item[0] == "pause":
+                ordered_parts.append(np.zeros(int(sr * item[1]), dtype="float32"))
+                continue
+
+            _, paragraph, params = item
+            chunks = split_chunks(paragraph)
+            for index, chunk in enumerate(chunks):
+                gpu_index = len(futures) % 2
+                model = models[gpu_index]
+                started = time.time()
+                future = pool.submit(synth, model, chunk, params, language)
+                futures.append((future, gpu_index, chunk, started))
+                ordered_parts.append(future)
+                if index < len(chunks) - 1:
+                    ordered_parts.append(small_gap)
+            ordered_parts.append(paragraph_gap)
+
+        for future in as_completed([entry[0] for entry in futures]):
+            entry = next(item for item in futures if item[0] is future)
+            _, gpu_index, chunk, started = entry
+            audio = future.result()
             done += 1
-            started = time.time()
-            audio = synth(model, chunk, params, language)
-            pieces.append(audio)
-            if index < len(chunks) - 1:
-                pieces.append(small_gap)
-            log(f"[{done}/{total}] {len(chunk)} chars -> {len(audio) / sr:.1f}s in {time.time() - started:.1f}s")
-        pieces.append(paragraph_gap)
+            log(
+                f"GPU_{gpu_index} [{done}/{total}] {len(chunk)} chars -> "
+                f"{len(audio) / sr:.1f}s in {time.time() - started:.1f}s"
+            )
 
+    pieces = [part.result() if hasattr(part, "result") else part for part in ordered_parts]
     if not pieces:
         raise RuntimeError("Nothing to narrate after parsing the text")
 
@@ -347,12 +412,15 @@ def main():
         duration=round(len(audio) / sr, 2),
         chunks=total,
         sr=sr,
-        model=version,
+        model=actual_version,
         diacritics=diacritics,
-        gpu=torch.cuda.get_device_name(0),
+        gpu=[torch.cuda.get_device_name(0), torch.cuda.get_device_name(1)],
+        gpu_count=2,
+        gpu_parallel=True,
         elapsed=round(time.time() - START),
         warnings=WARNINGS,
     )
+    log("GPU_PARALLEL_COMPLETE: both GPUs generated chunks; audio assembled in original order")
     log("Done.")
 
 
