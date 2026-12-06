@@ -43,6 +43,22 @@ def run(cmd):
     return proc.returncode, "".join(tail)
 
 
+def get_torch_info(py):
+    """Read the shared Kaggle PyTorch/CUDA stack without changing it."""
+    script = (
+        "import json, torch; "
+        "print(json.dumps({'version': torch.__version__, "
+        "'cuda': torch.version.cuda, 'available': torch.cuda.is_available()}))"
+    )
+    result = subprocess.run(
+        [py, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, errors="replace"
+    )
+    if result.returncode != 0:
+        raise RuntimeError("Could not import Kaggle's existing PyTorch: " + result.stdout[-2000:])
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     with open(JOB_PATH, "wb") as handle:
@@ -50,23 +66,86 @@ def main():
     with open(WORKER_PATH, "wb") as handle:
         handle.write(base64.b64decode(WORKER_B64))
 
-    py = sys.executable
-    code, _ = run([sys.executable, "-m", "venv", VENV])
+    # Share Kaggle's preinstalled packages (especially its CUDA-enabled torch),
+    # but keep all newly installed packages isolated from the system Python.
+    code, tail = run([sys.executable, "-m", "venv", "--system-site-packages", VENV])
     venv_py = os.path.join(VENV, "bin", "python")
-    if code == 0 and os.path.exists(venv_py):
-        py = venv_py
-        run([py, "-m", "pip", "install", "--quiet", "--upgrade", "pip"])
-    else:
-        log("venv is not available, falling back to the system Python")
-        run([py, "-m", "pip", "uninstall", "-y", "torchvision"])
+    if code != 0 or not os.path.exists(venv_py):
+        write_error("Could not create an isolated virtual environment. Refusing to install into Kaggle's system Python.\n" + tail)
+        return 1
 
+    py = venv_py
+    try:
+        torch_before = get_torch_info(py)
+    except Exception as error:
+        write_error(str(error))
+        return 1
+
+    log("KAGGLE_TORCH_BEFORE:", json.dumps(torch_before))
+    if not torch_before.get("available"):
+        write_error("Kaggle's existing PyTorch cannot access CUDA. The environment will not be modified.")
+        return 1
+
+    # Chatterbox 0.1.7 pins torch==2.6.0 and torchaudio==2.6.0.
+    # Install its code without those pins, then install its non-Torch runtime
+    # dependencies. --system-site-packages lets pip reuse Kaggle's existing
+    # packages; the venv keeps any overlays away from system Python.
     code, tail = run([
-        py, "-m", "pip", "install", "--progress-bar", "off",
-        "chatterbox-tts==0.1.7", "dicta-onnx", "soundfile",
+        py, "-m", "pip", "install", "--progress-bar", "off", "--no-deps",
+        "chatterbox-tts==0.1.7",
     ])
     if code != 0:
-        write_error("pip install failed:\n" + tail)
+        write_error("Chatterbox package install failed:\n" + tail)
         return 1
+
+    dependencies = [
+        "librosa==0.11.0",
+        "s3tokenizer",
+        "transformers==5.2.0",
+        "diffusers==0.29.0",
+        "git+https://github.com/resemble-ai/Perth.git@master",
+        "conformer==0.3.2",
+        "safetensors==0.5.3",
+        "spacy-pkuseg",
+        "pykakasi==2.3.0",
+        "pyloudnorm",
+        "omegaconf",
+        "dicta-onnx",
+        "soundfile",
+        "six",
+    ]
+    if sys.version_info < (3, 13):
+        dependencies.append("numpy>=1.24.0,<2.0.0")
+    else:
+        dependencies.append("numpy>=2.0.0")
+
+    code, tail = run([
+        py, "-m", "pip", "install", "--progress-bar", "off", *dependencies,
+    ])
+    if code != 0:
+        write_error("Chatterbox runtime dependency install failed:\n" + tail)
+        return 1
+
+    try:
+        torch_after = get_torch_info(py)
+    except Exception as error:
+        write_error("PyTorch verification failed after package installation: " + str(error))
+        return 1
+
+    log("KAGGLE_TORCH_AFTER:", json.dumps(torch_after))
+    if (
+        torch_after.get("version") != torch_before.get("version")
+        or torch_after.get("cuda") != torch_before.get("cuda")
+        or not torch_after.get("available")
+    ):
+        write_error(
+            "PyTorch/CUDA changed or became unavailable during setup. "
+            "Generation was stopped to protect Kaggle's GPU environment. "
+            f"Before={torch_before}; after={torch_after}"
+        )
+        return 1
+
+    log("KAGGLE_TORCH_PRESERVED:", torch_after.get("version"), "CUDA", torch_after.get("cuda"))
 
     code, tail = run([py, WORKER_PATH, JOB_PATH, OUT])
     if code != 0:
