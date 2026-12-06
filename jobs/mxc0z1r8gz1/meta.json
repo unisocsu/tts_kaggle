@@ -1,0 +1,13 @@
+{
+  "job_id": "mxc0z1r8gz1",
+  "created": "2026-12-06T15:58:58+00:00",
+  "language": "he",
+  "preset": "story",
+  "voice": "",
+  "chars": 9095,
+  "preview": "# פרק ראשון — שבע השניות שנמחקו\n\nבשעה 08:16:03 נעלם הרחוב כולו מן המצלמות.\n\nלא הייתה הפסקת חשמל. הרמזורים המשיכו לעבוד, האוטובוס המשיך להתקד",
+  "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47670068173",
+  "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxc0z1r8gz1",
+  "status": "failed",
+  "error": "aring metadata (pyproject.toml): finished with status 'done'\nCollecting chatterbox-tts==0.1.7\n  Downloading chatterbox_tts-0.1.7-py3-none-any.whl.metadata (12 kB)\nCollecting librosa==0.11.0\n  Downloading librosa-0.11.0-py3-none-any.whl.metadata (8.7 kB)\nCollecting s3tokenizer\n  Downloading s3tokenizer-0.3.0-py3-none-any.whl.metadata (7.2 kB)\nCollecting transformers==5.2.0\n  Downloading transformers-5.2.0-py3-none-any.whl.metadata (32 kB)\nERROR: Ignored the following yanked versions: 0.12.0, 0.20.4\nERROR: Could not find a version that satisfies the requirement tokenizers==0.23.0 (from versions: 0.0.2, 0.0.3, 0.0.4, 0.0.5, 0.0.6, 0.0.7, 0.0.8, 0.0.9, 0.0.10, 0.0.11, 0.0.12, 0.0.13, 0.1.0, 0.1.1, 0.2.0, 0.2.1, 0.3.0, 0.4.0, 0.4.1, 0.4.2, 0.5.0, 0.5.1, 0.5.2, 0.6.0, 0.7.0, 0.8.0.dev0, 0.8.0.dev1, 0.8.0.dev2, 0.8.0rc1, 0.8.0rc2, 0.8.0rc3, 0.8.0rc4, 0.8.0, 0.8.1rc1, 0.8.1rc2, 0.8.1, 0.9.0.dev0, 0.9.0.dev1, 0.9.0.dev2, 0.9.0.dev3, 0.9.0.dev4, 0.9.0rc1, 0.9.0rc2, 0.9.0, 0.9.1, 0.9.2, 0.9.3, 0.9.4, 0.10.0, 0.10.1, 0.10.2, 0.10.3, 0.11.0, 0.11.1, 0.11.2, 0.11.3, 0.11.4, 0.11.5, 0.11.6, 0.12.1, 0.13.0, 0.13.1, 0.13.2, 0.13.3, 0.14.0, 0.14.1, 0.15.0, 0.15.1, 0.15.2, 0.19.0, 0.19.1, 0.20.0, 0.20.1, 0.20.2, 0.20.3, 0.20.4rc0, 0.21.0rc0, 0.21.0, 0.21.1rc0, 0.21.1, 0.21.2rc0, 0.21.2, 0.21.4, 0.22.0, 0.22.1rc0, 0.22.1, 0.22.2rc0, 0.22.2, 0.23.0rc0, 0.23.1rc0, 0.23.1, 0.23.2, 0.23.3, 1.0.0rc1, 1.0.0rc2, 1.0.0rc3, 1.0.0rc4, 1.0.0rc5)\nERROR: No matching distribution found for tokenizers==0.23.0\n"
+}
