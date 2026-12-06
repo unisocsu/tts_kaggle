@@ -111,6 +111,7 @@ def main():
         "is_private": "true",
         "enable_gpu": "true",
         "enable_internet": "true",
+        "machine_shape": "NvidiaTeslaT4",
         "dataset_sources": [],
         "competition_sources": [],
         "kernel_sources": [],
