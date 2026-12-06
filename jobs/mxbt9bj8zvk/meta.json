@@ -1,0 +1,13 @@
+{
+  "job_id": "mxbt9bj8zvk",
+  "created": "2026-12-06T12:26:03+00:00",
+  "language": "he",
+  "preset": "story",
+  "voice": "",
+  "chars": 9095,
+  "preview": "# פרק ראשון — שבע השניות שנמחקו\n\nבשעה 08:16:03 נעלם הרחוב כולו מן המצלמות.\n\nלא הייתה הפסקת חשמל. הרמזורים המשיכו לעבוד, האוטובוס המשיך להתקד",
+  "run_url": "https://github.com/unisocsu/tts_kaggle/actions/runs/47648817719",
+  "kaggle_url": "https://www.kaggle.com/code/kernelatj2517/tts-mxbt9bj8zvk",
+  "status": "failed",
+  "error": "Traceback (most recent call last):\n  File \"/tmp/worker.py\", line 197, in main\n    model = ChatterboxMultilingualTTS.from_pretrained(device=\"cuda\", t3_model=version)\nTypeError: ChatterboxMultilingualTTS.from_pretrained() got an unexpected keyword argument 't3_model'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/worker.py\", line 260, in <module>\n    main()\n    ~~~~^^\n  File \"/tmp/worker.py\", line 201, in main\n    model = ChatterboxMultilingualTTS.from_pretrained(device=\"cuda\", t3_model=version)\nTypeError: ChatterboxMultilingualTTS.from_pretrained() got an unexpected keyword argument 't3_model'\n"
+}
